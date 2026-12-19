@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass, field
 
 from . import llm
 from .db import Db
+from .gate import check_answerable
 from .grounding import ungrounded_numbers
 from .prompts import SYSTEM_PROMPT, wrap_result
 from .schemas import CALL, build_schema
@@ -61,6 +62,7 @@ def ask(
     max_repairs: int = MAX_REPAIRS,
     max_seconds: float = MAX_SECONDS,
     preload_schema: bool = True,
+    gate: bool = False,
 ) -> AgentResult:
     trace = trace or Trace()
     messages = [
@@ -71,6 +73,7 @@ def ask(
     seen: list[str] = []  # tool results, for the grounding check
     repairs, steps, started = 0, 0, time.monotonic()
     executed: list[str] = []
+    schema_text = ""
     described = False  # the model must look at a table before it may query or conclude
     trace.log(event="start", question=question, model=model, temperature=temperature)
 
@@ -86,6 +89,7 @@ def ask(
             seen.append(result)
         described = True
         trace.log(event="preload", tables=list(db.catalog))
+        schema_text = "\n\n".join(seen)
 
     def finish(**kw) -> AgentResult:
         result = AgentResult(
@@ -97,6 +101,22 @@ def ask(
         )
         trace.log(event="end", **result.to_dict())
         return result
+
+    if gate and schema_text:
+        columns = [f"{t}.{c}" for t in db.catalog for c in db.columns(t)]
+        try:
+            missing, raw = check_answerable(
+                question, schema_text, columns, chat, model, temperature
+            )
+        except Exception as err:  # runtime stopped, timed out or crashed
+            trace.log(event="model_error", step=0, error=repr(err))
+            return finish(status="gave_up", reason=f"The model call failed: {err}")
+        trace.log(event="gate", missing=missing, output=raw)
+        if missing:
+            return finish(
+                status="abstained",
+                reason="The data has no column for: " + ", ".join(missing) + ".",
+            )
 
     while steps < max_steps and time.monotonic() - started <= max_seconds:
         steps += 1

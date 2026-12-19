@@ -53,17 +53,18 @@ unanswerable), `answerable`, and `reason` for unanswerable ones. Gold values are
 
 ## Victorian road crash data
 
-`questions_vic.jsonl` holds 93 questions for the real two-table database (`accident` and
+`questions_vic.jsonl` holds 102 questions for the real two-table database (`accident` and
 `person`, joined on `accident_no`) built by `data/fetch_vic_crashes.py`. Rebuild the file with
 `python eval/build_questions_vic.py --db data/vic.duckdb`; it checks every reference query
-against your copy of the data. 31 questions are dev and 62 are test.
+against your copy of the data. 40 questions are dev and 62 are test. Nine of the dev questions are extra
+unanswerable ones, added so the answerability check could be tuned on more than five.
 
 | Category | n | Examples |
 | --- | --- | --- |
 | lookup | 27 | accidents in a year, fatal accidents in a year, people of one road user type |
 | aggregation | 23 | most common type, busiest day, shares, averages |
 | multistep | 28 | conditions plus ratios, comparisons, and joins between the two tables |
-| unanswerable | 15 | weather, suburb, vehicle make, alcohol, cost, a forecast |
+| unanswerable | 24 | weather, suburb, vehicle make, alcohol, cost, a forecast |
 
 ```powershell
 localanalyst evaluate --dataset vic --split dev --limit 5
@@ -80,3 +81,18 @@ and string matching compares whole words.
 
 Data: Victoria road crash data, Department of Transport and Planning, Victoria, licensed
 CC BY 4.0 (https://opendata.transport.vic.gov.au/dataset/victoria-road-crash-data).
+
+## Answerability check (`--gate`)
+
+`--gate` adds a step before any SQL: the model lists each concept in the question and names the
+real column that holds it, or "none". The reply is constrained to real column names, and the agent
+abstains when any concept has none (`src/localanalyst/gate.py`). It is off by default so you can
+measure it:
+
+```powershell
+localanalyst evaluate --dataset vic --split dev                 # baseline (resumes; runs new questions only)
+localanalyst evaluate --dataset vic --split dev --gate          # writes ...-vic-gate-dev.jsonl
+localanalyst compare eval\results\qwen2.5_3b-vic-dev.jsonl eval\results\qwen2.5_3b-vic-gate-dev.jsonl
+```
+
+Read the `refused` column too: a gate that abstains on answerable questions is not an improvement.

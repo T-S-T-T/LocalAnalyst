@@ -165,6 +165,7 @@ def run_eval(
     trace: Trace | None = None,
     temperature: float = 0.0,
     on_record: Callable[[dict, int, int], None] | None = None,
+    gate: bool = False,
 ) -> list[dict]:
     """Run every question not already in `out_path`, appending one JSON line per question.
 
@@ -175,7 +176,9 @@ def run_eval(
     done = {r["id"] for r in load_results(out)}
     todo = [q for q in questions if q["id"] not in done]
     for i, q in enumerate(todo, 1):
-        result = ask(q["question"], db, label, chat=chat, temperature=temperature, trace=trace)
+        result = ask(
+            q["question"], db, label, chat=chat, temperature=temperature, trace=trace, gate=gate
+        )
         rec = score_record(q, result, db)
         with out.open("a", encoding="utf-8") as f:
             f.write(json.dumps(rec, default=str) + "\n")

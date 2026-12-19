@@ -135,3 +135,78 @@ def test_unknown_column_error_points_the_model_to_cannot_answer(db):
     result = ask("Which officer attended most crashes?", db, "stub", chat=chat)
     assert result.status == "abstained" and result.repairs == 1
     assert "cannot_answer" in sent[1]
+
+
+def gate_reply(found: list[str], missing: list[str]) -> str:
+    return call(found=[{"concept": "x", "column": c} for c in found], missing=missing)
+
+
+def test_gate_abstains_when_a_concept_has_no_column(db):
+    chat = scripted(gate_reply(["crashes.light"], ["repair cost"]))
+    result = ask("What was the repair cost?", db, "stub", chat=chat, gate=True)
+    assert result.status == "abstained" and result.steps == 0
+    assert "repair cost" in result.reason
+
+
+def test_gate_lets_an_answerable_question_through(db):
+    chat = scripted(
+        gate_reply(["crashes.light"], []),
+        call(tool="run_sql", query="SELECT count(*) AS n FROM crashes"),
+        call(tool="final_answer", answer="There were 1,000 crashes.", sql_used=[]),
+    )
+    result = ask("How many crashes?", db, "stub", chat=chat, gate=True)
+    assert result.status == "answered"
+
+
+def test_gate_ignores_padding_in_the_missing_list(db):
+    chat = scripted(
+        gate_reply(["crashes.light"], ["none", "", "N/A"]),
+        call(tool="run_sql", query="SELECT count(*) AS n FROM crashes"),
+        call(tool="final_answer", answer="There were 1,000 crashes.", sql_used=[]),
+    )
+    assert ask("How many crashes?", db, "stub", chat=chat, gate=True).status == "answered"
+
+
+def test_gate_fails_open_when_its_reply_cannot_be_read(db):
+    chat = scripted(
+        "not json",
+        call(tool="run_sql", query="SELECT count(*) AS n FROM crashes"),
+        call(tool="final_answer", answer="There were 1,000 crashes.", sql_used=[]),
+    )
+    assert ask("How many crashes?", db, "stub", chat=chat, gate=True).status == "answered"
+
+
+def test_gate_is_off_by_default(db):
+    chat = scripted(
+        call(tool="run_sql", query="SELECT count(*) AS n FROM crashes"),
+        call(tool="final_answer", answer="There were 1,000 crashes.", sql_used=[]),
+    )
+    assert ask("How many crashes?", db, "stub", chat=chat).status == "answered"
+
+
+def test_gate_schema_offers_only_real_columns(db):
+    from localanalyst.gate import gate_schema
+
+    columns = [f"{t}.{c}" for t in db.catalog for c in db.columns(t)]
+    schema = gate_schema(columns)
+    enum = schema["properties"]["found"]["items"]["properties"]["column"]["enum"]
+    assert "crashes.light" in enum and "none" not in enum
+    assert schema["required"] == ["found", "missing"]
+
+
+def test_gate_ignores_missing_entries_that_are_real_columns(db):
+    chat = scripted(
+        gate_reply(["crashes.light"], ["crashes.light", "light + crashes.id"]),
+        call(tool="run_sql", query="SELECT count(*) AS n FROM crashes"),
+        call(tool="final_answer", answer="There were 1,000 crashes.", sql_used=[]),
+    )
+    assert ask("How many crashes?", db, "stub", chat=chat, gate=True).status == "answered"
+
+
+def test_names_a_column_does_not_hide_real_gaps():
+    from localanalyst.gate import names_a_column
+
+    columns = ["crashes.light", "crashes.id"]
+    assert names_a_column("crashes.light", columns)
+    assert not names_a_column("repair cost", columns)
+    assert not names_a_column("nationality of the driver", columns)

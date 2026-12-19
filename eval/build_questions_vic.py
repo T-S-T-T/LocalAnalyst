@@ -46,6 +46,7 @@ def add(
     gold_sql: str | None,
     reason: str | None = None,
     alt_sql: str | None = None,
+    split: str | None = None,
 ) -> str:
     n = sum(q["category"] == category for q in QUESTIONS) + 1
     qid = f"vic-{category[:4]}-{n:02d}"
@@ -58,10 +59,10 @@ def add(
     }
     if reason:
         row["reason"] = reason
+    if split:
+        row["_split"] = split  # fixed split, outside the random assignment
     if alt_sql:
-        row["alt_sql"] = (
-            alt_sql  # an equally correct answer, such as the raw code instead of its label
-        )
+        row["alt_sql"] = alt_sql  # an equally correct answer, such as the raw code
     QUESTIONS.append(row)
     return qid
 
@@ -506,6 +507,28 @@ for question, reason in [
     add("unanswerable", question, None, reason)
 
 
+# More unanswerable questions, dev only, so the answerability check is tuned on more than five.
+# The test split above is unchanged.
+for question, reason in [
+    ("What colour were the vehicles involved?", "No vehicle colour column."),
+    (
+        "What is the nationality of the drivers?",
+        "Only the licence state is recorded, not nationality.",
+    ),
+    ("How many accidents involved a learner driver?", "No licence class column."),
+    ("How many accidents happened in a school zone?", "No school zone column."),
+    ("What is the average income of the people involved?", "No income column."),
+    (
+        "How long did injured people stay in hospital?",
+        "Only whether a person was taken to hospital.",
+    ),
+    ("Which hospital treated the most people?", "No hospital name column."),
+    ("How many accidents were caused by driver fatigue?", "Causes are not recorded."),
+    ("How many of the people killed were organ donors?", "No such column."),
+]:
+    add("unanswerable", question, None, reason, split="dev")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--db", type=Path, default=ROOT / "data" / "vic.duckdb")
@@ -540,10 +563,13 @@ def main() -> int:
 
     rng = random.Random(11)  # about a third dev, stratified by category
     for category in sorted({q["category"] for q in QUESTIONS}):
-        group = [q for q in QUESTIONS if q["category"] == category]
+        group = [q for q in QUESTIONS if q["category"] == category and "_split" not in q]
         rng.shuffle(group)
         for i, q in enumerate(group):
             q["split"] = "dev" if i < round(len(group) / 3) else "test"
+    for q in QUESTIONS:
+        if "_split" in q:
+            q["split"] = q.pop("_split")
     out = ROOT / "eval" / "questions_vic.jsonl"
     keys = ["id", "category", "split", "question", "gold_sql", "alt_sql", "answerable", "reason"]
     lines = [json.dumps({k: q[k] for k in keys if k in q}) for q in QUESTIONS]

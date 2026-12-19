@@ -71,13 +71,22 @@ def ask(
         None, help="Override the chat template, for example chatml, if replies look confused"
     ),
     temperature: float = typer.Option(0.0, help="0 for consistent tool calls"),
+    gate: bool = typer.Option(
+        False, "--gate/--no-gate", help="Check the data has the columns first"
+    ),
     trace: Path = typer.Option(Path("traces/run.jsonl"), help="JSONL trace file"),
 ) -> None:
     """Ask one question and print the answer, the SQL used and how the run ended."""
     chat, label = build_chat(model_path, model, n_ctx, gpu_layers, threads, chat_format)
     typer.echo(f"model: {label}")
     result = run_agent(
-        question, Db(db, dictionary), label, chat=chat, temperature=temperature, trace=Trace(trace)
+        question,
+        Db(db, dictionary),
+        label,
+        chat=chat,
+        temperature=temperature,
+        trace=Trace(trace),
+        gate=gate,
     )
     typer.echo(
         f"status: {result.status}  ({result.steps} steps, {result.repairs} repairs, "
@@ -124,6 +133,9 @@ def evaluate(
     gpu_layers: int = typer.Option(0),
     threads: int | None = typer.Option(None),
     chat_format: str | None = typer.Option(None),
+    gate: bool = typer.Option(
+        False, "--gate/--no-gate", help="Check the data has the columns first"
+    ),
     trace: Path = typer.Option(Path("traces/eval.jsonl"), help="JSONL trace file"),
 ) -> None:
     """Run the evaluation questions and score them. Safe to interrupt: re-run to resume."""
@@ -141,7 +153,7 @@ def evaluate(
     chat, label = build_chat(model_path, model, n_ctx, gpu_layers, threads, chat_format)
     if out is None:
         safe = "".join(c if c.isalnum() or c in "._-" else "_" for c in label)
-        tag = "" if dataset == "demo" else f"{dataset}-"
+        tag = ("" if dataset == "demo" else f"{dataset}-") + ("gate-" if gate else "")
         out = Path("eval/results") / f"{safe}-{tag}{split}.jsonl"
     typer.echo(f"model: {label}  questions: {len(rows)} ({split})  results: {out}")
 
@@ -150,7 +162,14 @@ def evaluate(
         typer.echo(f"[{i}/{total}] {mark} {rec['id']} {rec['status']} {rec['seconds']}s")
 
     records = run_eval(
-        rows, Db(db, dictionary), chat, label, out, trace=Trace(trace), on_record=progress
+        rows,
+        Db(db, dictionary),
+        chat,
+        label,
+        out,
+        trace=Trace(trace),
+        on_record=progress,
+        gate=gate,
     )
     typer.echo("\n" + format_report(summarize(records), f"{label} on {split}"))
 

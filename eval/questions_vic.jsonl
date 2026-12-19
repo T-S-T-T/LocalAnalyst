@@ -91,3 +91,12 @@
 {"id": "vic-unan-13", "category": "unanswerable", "split": "dev", "question": "What is the occupation of the people killed?", "gold_sql": null, "answerable": false, "reason": "No occupation column."}
 {"id": "vic-unan-14", "category": "unanswerable", "split": "test", "question": "How many people were left with a permanent disability?", "gold_sql": null, "answerable": false, "reason": "Only the injury level at the time is recorded."}
 {"id": "vic-unan-15", "category": "unanswerable", "split": "dev", "question": "What was the exact age of the oldest person involved?", "gold_sql": null, "answerable": false, "reason": "Only age bands are recorded, not exact ages."}
+{"id": "vic-unan-16", "category": "unanswerable", "split": "dev", "question": "What colour were the vehicles involved?", "gold_sql": null, "answerable": false, "reason": "No vehicle colour column."}
+{"id": "vic-unan-17", "category": "unanswerable", "split": "dev", "question": "What is the nationality of the drivers?", "gold_sql": null, "answerable": false, "reason": "Only the licence state is recorded, not nationality."}
+{"id": "vic-unan-18", "category": "unanswerable", "split": "dev", "question": "How many accidents involved a learner driver?", "gold_sql": null, "answerable": false, "reason": "No licence class column."}
+{"id": "vic-unan-19", "category": "unanswerable", "split": "dev", "question": "How many accidents happened in a school zone?", "gold_sql": null, "answerable": false, "reason": "No school zone column."}
+{"id": "vic-unan-20", "category": "unanswerable", "split": "dev", "question": "What is the average income of the people involved?", "gold_sql": null, "answerable": false, "reason": "No income column."}
+{"id": "vic-unan-21", "category": "unanswerable", "split": "dev", "question": "How long did injured people stay in hospital?", "gold_sql": null, "answerable": false, "reason": "Only whether a person was taken to hospital."}
+{"id": "vic-unan-22", "category": "unanswerable", "split": "dev", "question": "Which hospital treated the most people?", "gold_sql": null, "answerable": false, "reason": "No hospital name column."}
+{"id": "vic-unan-23", "category": "unanswerable", "split": "dev", "question": "How many accidents were caused by driver fatigue?", "gold_sql": null, "answerable": false, "reason": "Causes are not recorded."}
+{"id": "vic-unan-24", "category": "unanswerable", "split": "dev", "question": "How many of the people killed were organ donors?", "gold_sql": null, "answerable": false, "reason": "No such column."}

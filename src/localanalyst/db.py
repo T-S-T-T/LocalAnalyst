@@ -40,6 +40,10 @@ class Db:
             for (t,) in self.con.execute("SHOW TABLES").fetchall()
         }
 
+    def columns(self, table: str) -> list[str]:
+        """Column names of a table in the order the database stores them."""
+        return [c[0].lower() for c in self.con.execute(f"DESCRIBE {_quote(table)}").fetchall()]
+
     def list_tables(self) -> str:
         lines = []
         for table in self.catalog:
