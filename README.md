@@ -102,7 +102,7 @@ tests; none need a model.
 | llama-cpp-python backend and model download script | Built; tested with a fake `llama_cpp`; the tool-call schema converts cleanly with llama-cpp-python's own grammar converter |
 | Run against a real local model | Done with Ollama (qwen2.5:3b and 7b). SmolLM3 through llama-cpp-python is untested: the prebuilt wheel crashed on the test CPU |
 | Phase 2: eval set, scoring and run scripts | Done for the demo data: 79 questions (26 dev, 53 test), `evaluate`, `report`, `compare`. The planned 120 questions and the stats questions are not written |
-| Results | See "Results" below |
+| Results | Demo data and real Victorian data; see "Results" and "Results on real data" below |
 | `stat_test` and `make_chart` tools | Not started |
 | Experiments (model size, quantization, ablations) | Not started |
 
@@ -115,7 +115,8 @@ tests; none need a model.
   models or runtimes may reject it; see `docs/adr/0001-runtime-and-constrained-output.md`.
 - The agent does not notice when a model repeats the same failing query.
 - When a question asks about something with no column, a model may answer from a nearby column
-  instead of abstaining. See Results.
+  instead of abstaining. The optional `--gate` check fixes most of this but makes the agent
+  refuse many answerable questions too. See "Results on real data".
 
 ## Real data: Victorian road crashes
 
@@ -196,3 +197,66 @@ localanalyst compare eval\results\qwen2.5_3b-test.jsonl eval\results\qwen2.5_7b-
 ```
 
 Per-question results and earlier dev runs are in `eval/results/`.
+
+## Results on real data
+
+The Victorian road crash data (203,100 accidents and 474,221 people in two tables, joined on
+`accident_no`; most columns are numeric codes explained by `data/dictionary_vic.yaml`). 102
+questions: 40 dev and 62 test. Tuning used dev only. The test split was run once per
+configuration, after the code was committed. Model: qwen2.5:3b through Ollama, temperature 0.
+
+| Test split (62 questions) | Plain agent | With `--gate` |
+| --- | --- | --- |
+| Accuracy (95% bootstrap CI) | 45% (32-58%) | 44% (32-56%) |
+| Lookup (18) | 72% | 39% |
+| Aggregation (15) | 60% | 53% |
+| Multistep (19) | 26% | 16% |
+| Unanswerable (10) | 10% | 90% |
+| Answerable questions answered correctly (of 52) | 27 | 18 |
+| Answerable questions refused (of 52) | 3 | 18 |
+| Wrong answers given (silent wrong, of 62) | 25 (40%) | 13 (21%) |
+
+The two configurations are not distinguishable on accuracy (exact McNemar, 10 questions only the
+plain agent got right, 9 only the gated agent, p = 1.0). They differ in what kind of mistake they
+make: the plain agent answers questions the data cannot answer and gets joins wrong, so it gives
+about twice as many wrong answers. The gated agent refuses a third of the questions it could
+have answered.
+
+The `--gate` is therefore a trade, not an improvement. Use it when a wrong answer costs more than
+no answer. It stays off by default.
+
+The dev result did not replicate. On the 40 dev questions the gate looked like a clear win (32%
+to 50%, p = 0.039). I rewrote its prompt three times against those questions, so that result was
+fitted to them, and the test split shows it. This is why the test split was held out.
+
+Other findings:
+
+- **Unanswerable questions are the main failure of the plain agent.** It substituted a nearby
+  column: cost became `SUM(vehicles) * 2`, occupation became road user type, exact age became
+  an age group, and a question about 2030 returned 0.
+- **Joins are the second.** The 3B model often counted accidents when asked for people (for
+  example, pedestrians killed), and put person-level conditions on the accident table.
+- **The model confuses codes.** Both models used `day_of_week = 1` for Sunday, although the
+  `day_week_desc` text column is the reliable one in this data.
+- **The gate's own errors.** Asked to list what the data lacks, the 3B model sometimes lists
+  columns that exist, restates the question as "missing", or matches a loosely related column
+  (nationality to `licence_state`, hospital to `taken_hospital`). Code now ignores entries that
+  name a real column, but the other two remain.
+- **Speed.** About 15 to 25 s per question for the plain agent. With the gate, many questions
+  took 70 to 90 s. I did not find out why; the gate's reply may run to the token limit.
+
+Limits of these numbers:
+
+- Only the 3B model was run on the test split. The 7B model was run on an earlier 31-question
+  dev set only, where it scored higher than the 3B (55% against 35%, p = 0.07).
+- The questions were written by the author and checked against the data.
+- The unanswerable row has only 10 questions, so its percentages are very coarse.
+- The scorer compares signs; I did not check whether that changes any of the vic scores.
+
+Reproduce:
+
+```powershell
+localanalyst evaluate --dataset vic --split test
+localanalyst evaluate --dataset vic --split test --gate
+localanalyst compare eval\results\qwen2.5_3b-vic-test.jsonl eval\results\qwen2.5_3b-vic-gate-test.jsonl
+```
