@@ -30,8 +30,6 @@ Rules:
 - Counting rows or people needs no column of its own: use the table's id column for "accidents"
   or "people".
 - Be strict. If the data does not record it, put it in missing.
-- missing holds only a property of the world that is not recorded (a colour, a cost, a nationality).
-  Never put a column name, a count, a total or the answer itself in missing.
 
 Tables and columns:
 """
