@@ -85,6 +85,10 @@ def test_the_2019_gold_count_matches_the_known_value(demo_db):
         ("Daylight has the most, with 2984.", ["Daylight", 2984], True),
         ("daylight has the most.", ["Daylight", 2984], False),  # a gold value is missing
         ("The weather is unknown.", [], False),
+        ("Male drivers are most common.", ["Male"], True),
+        ("Female drivers are most common.", ["Male"], False),  # whole words, not substrings
+        ("Most are drivers.", ["Driver"], True),  # a plain plural still matches
+        ("The 30-39 age group, with 85,135 people.", ["30-39", 85135], True),
     ],
 )
 def test_answer_matching(answer, gold, expected):
@@ -155,3 +159,70 @@ def test_compare_pairs_by_question_id():
     result = compare(a, b)
     assert result["n"] == 6 and result["a_only"] == 6 and result["b_only"] == 0
     assert result["p"] == pytest.approx(0.03125)
+
+
+def test_victorian_question_file_and_dictionary_are_consistent():
+    import yaml
+
+    rows = load_questions(ROOT / "eval" / "questions_vic.jsonl")
+    assert len(rows) >= 90 and len({r["id"] for r in rows}) == len(rows)
+    assert {r["category"] for r in rows} == {"lookup", "aggregation", "multistep", "unanswerable"}
+    assert {r["split"] for r in rows} == {"dev", "test"}
+    assert all(r["answerable"] == (r["gold_sql"] is not None) for r in rows)
+    spec = yaml.safe_load((ROOT / "data" / "dictionary_vic.yaml").read_text(encoding="utf-8"))
+    assert set(spec["tables"]) == {"accident", "person"}
+    assert "severity" in spec["tables"]["accident"]["columns"]
+    assert "inj_level" in spec["tables"]["person"]["columns"]
+
+
+def test_an_alternative_accepted_answer_counts(demo_db):
+    from localanalyst.agent import AgentResult
+    from localanalyst.evaluation import score_record
+
+    question = {
+        "id": "x",
+        "category": "aggregation",
+        "split": "dev",
+        "answerable": True,
+        "question": "Most common light?",
+        "gold_sql": "SELECT 'Daylight'",
+        "alt_sql": "SELECT 'D'",
+    }
+    for answer, expected in (
+        ("The most common is Daylight.", True),
+        ("It is D.", True),
+        ("Dusk.", False),
+    ):
+        result = AgentResult(status="answered", answer=answer)
+        assert score_record(question, result, demo_db)["correct"] is expected
+
+
+def test_rescore_applies_the_current_scorer_without_a_model(demo_db):
+    from localanalyst.evaluation import rescore
+
+    questions = [
+        {
+            "id": "q1",
+            "category": "lookup",
+            "split": "dev",
+            "answerable": True,
+            "question": "How many in 2019?",
+            "gold_sql": "SELECT 621",
+        },
+    ]
+    stored = [
+        {
+            "id": "q1",
+            "status": "answered",
+            "answer": "There were 621.",
+            "sql": [],
+            "executed": [],
+            "steps": 2,
+            "repairs": 0,
+            "seconds": 1.0,
+            "ungrounded": [],
+            "correct": False,
+        }
+    ]
+    (new,) = rescore(stored, questions, demo_db)
+    assert new["correct"] is True

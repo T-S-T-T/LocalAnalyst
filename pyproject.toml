@@ -42,3 +42,4 @@ extend-immutable-calls = ["typer.Option", "typer.Argument"]
 
 [tool.ruff.lint.per-file-ignores]
 "eval/build_questions.py" = ["E501"]  # long reference SQL strings
+"eval/build_questions_vic.py" = ["E501"]

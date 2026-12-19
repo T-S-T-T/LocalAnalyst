@@ -1,0 +1,52 @@
+# Descriptions the agent sees for the Victorian road crash data (data/fetch_vic_crashes.py).
+# Code meanings come from the publisher's data dictionary:
+# https://opendata.transport.vic.gov.au/dataset/victoria-road-crash-data
+# Source: Department of Transport and Planning, Victoria. Licence: CC BY 4.0.
+tables:
+  accident:
+    description: >-
+      One row per road crash in Victoria that killed or injured someone (plus a few
+      non-injury crashes), January 2012 to April 2026. Join to person on accident_no.
+    columns:
+      accident_no: Unique id of the crash. Matches person.accident_no.
+      accident_date: Date of the crash. Use year(accident_date) for the year.
+      accident_time: Time of day of the crash.
+      accident_type: "Code for the type of crash: 1 collision with vehicle, 2 struck pedestrian, 3 struck animal, 4 collision with a fixed object, 5 collision with some other object, 6 vehicle overturned, 7 fall from or in moving vehicle, 8 no collision and no object struck, 9 other."
+      accident_type_desc: Text of accident_type.
+      day_of_week: "Day number: 1 Sunday, 2 Monday ... 7 Saturday. The value 0 also appears in the data with no documented meaning; use day_week_desc instead."
+      day_week_desc: Day of the week as text.
+      dca_code: Definitions for Classifying Accidents code (how the crash happened), 100 to 199 in this data.
+      dca_desc: Text of dca_code.
+      light_condition: "Code: 1 day, 2 dusk or dawn, 3 dark with street lights on, 4 dark with street lights off, 5 dark with no street lights, 6 dark with street lights unknown, 9 unknown. Codes 3 to 6 are all dark."
+      node_id: Id of the crash location (not a name).
+      no_of_vehicles: Number of vehicles involved.
+      no_persons_killed: Number of people who died in the crash.
+      no_persons_inj_2: Number of people seriously injured.
+      no_persons_inj_3: Number of people with other injuries.
+      no_persons_not_inj: Number of people not injured.
+      no_persons: Total number of people involved.
+      police_attend: "Whether police attended: 1 yes, 2 no, 9 not known."
+      road_geometry: "Code for the road layout: 1 cross intersection, 2 T intersection, 3 Y intersection, 4 multiple intersections, 5 not at an intersection, 6 dead end, 7 road closure, 8 private property, 9 unknown."
+      road_geometry_desc: Text of road_geometry.
+      severity: "Worst outcome of the crash: 1 fatal accident, 2 serious injury accident, 3 other injury accident, 4 non-injury accident."
+      speed_zone: "Posted speed limit in km/h as text with leading zeros, for example '060' is 60 km/h. Special codes: '777' other limit, '888' camping ground or off road, '999' not known."
+      rma: Road classification at the crash location (Freeway, Arterial Highway, Arterial Other, Local Road, Non Arterial, Proposed Road).
+  person:
+    description: >-
+      One row per person involved in a crash (drivers, passengers, pedestrians, riders).
+      Join to accident on accident_no. Every row is a person, so count(*) counts people.
+    columns:
+      accident_no: Id of the crash. Matches accident.accident_no.
+      person_id: Id within the crash. Drivers have a letter, other people a number.
+      vehicle_id: Letter that identifies the person's vehicle within the crash (blank for pedestrians).
+      sex: "M male, F female, U unknown."
+      age_group: "Age band as text: 0-4, 5-12, 13-15, 16-17, 18-21, 22-25, 26-29, 30-39, 40-49, 50-59, 60-64, 65-69, 70+, or Unknown."
+      inj_level: "Injury outcome: 1 fatality, 2 serious injury, 3 other injury, 4 not injured."
+      inj_level_desc: Text of inj_level.
+      seating_position: "D driver or rider, LF left-front, CF centre-front, LR left-rear, CR centre-rear, RR right-rear, OR other-rear, PL pillion passenger, PS sidecar passenger, NA not applicable, NK not known."
+      helmet_belt_worn: "Code: 1 seatbelt worn, 2 seatbelt not worn, 3 child restraint worn, 4 child restraint not worn, 5 seatbelt or restraint not fitted, 6 crash helmet worn, 7 crash helmet not worn, 8 not appropriate, 9 not known."
+      road_user_type: "Code: 1 pedestrian, 2 driver, 3 passenger, 4 motorcyclist, 5 pillion passenger, 6 bicyclist, 7 other driver, 8 other passenger, 9 not known, 16 e-scooter rider (in the data, not in the publisher's list)."
+      road_user_type_desc: Text of road_user_type (Drivers, Passengers, Motorcyclists, Bicyclists, Pedestrians, and so on).
+      licence_state: "State or territory of the person's licence: V Victoria, N New South Wales, Q Queensland, S South Australia, W Western Australia, T Tasmania, A ACT, D Northern Territory, B Commonwealth, O overseas, Z not known. Blank for 25% of people."
+      taken_hospital: "Y taken to hospital, N not taken. Blank (65% of people) means not recorded, so it is not the same as N."
+      ejected_code: "0 not applicable, 1 totally ejected, 2 partially ejected, 3 partial ejection involving extraction. 9 also appears in the data and is not documented."

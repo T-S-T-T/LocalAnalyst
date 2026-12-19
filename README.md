@@ -52,6 +52,10 @@ Other models: `python scripts\download_model.py --repo OWNER/REPO --file NAME.gg
   version. Create the virtual environment with Python 3.12 (`py -3.12 -m venv .venv`), or install
   Visual Studio Build Tools (C++ workload) and CMake and run
   `pip install llama-cpp-python` to compile it, or use Ollama (below).
+- `OSError: [WinError -1073741795] ... 0xc000001d` when the model loads: the prebuilt wheel uses
+  CPU instructions your processor lacks (seen on an Intel i7-8750H, which has AVX2 but no
+  AVX-512). Compile it for your own CPU, or use Ollama (below), which picks the right build at
+  run time.
 - PowerShell refuses `Activate.ps1`: run `Set-ExecutionPolicy -Scope Process Bypass` first.
 - Replies look confused or are not valid answers: add `--chat-format chatml`.
 - Slow: it runs on the CPU by default. Set `--threads` to your physical core count. An optional GPU
@@ -96,8 +100,9 @@ tests; none need a model.
 | --- | --- |
 | Phase 1: agent loop, `list_tables`, `describe_table`, `run_sql`, `final_answer`, `cannot_answer` | Built; tested with a scripted fake model |
 | llama-cpp-python backend and model download script | Built; tested with a fake `llama_cpp`; the tool-call schema converts cleanly with llama-cpp-python's own grammar converter |
-| Run against a real local model | Next: your first job (needs the model download) |
-| Phase 2: 120-question eval set, scoring and run scripts | Format in `eval/`; harness not written |
+| Run against a real local model | Done with Ollama (qwen2.5:3b and 7b). SmolLM3 through llama-cpp-python is untested: the prebuilt wheel crashed on the test CPU |
+| Phase 2: eval set, scoring and run scripts | Done for the demo data: 79 questions (26 dev, 53 test), `evaluate`, `report`, `compare`. The planned 120 questions and the stats questions are not written |
+| Results | See "Results" below |
 | `stat_test` and `make_chart` tools | Not started |
 | Experiments (model size, quantization, ablations) | Not started |
 
@@ -106,8 +111,23 @@ tests; none need a model.
 - The grounding check compares numbers only. A number repeated from injected text inside a
   result would pass it, which is why the agent has no tool that changes anything.
 - Column checking is approximate: it does not resolve which table a column belongs to.
-- Ollama may reject the generated JSON schema (it uses `oneOf` and `$defs`). See
-  `docs/adr/0001-runtime-and-constrained-output.md` for the fallback.
+- The generated JSON schema (`oneOf` and `$defs`) was accepted by Ollama with qwen2.5. Other
+  models or runtimes may reject it; see `docs/adr/0001-runtime-and-constrained-output.md`.
+- The agent does not notice when a model repeats the same failing query.
+- When a question asks about something with no column, a model may answer from a nearby column
+  instead of abstaining. See Results.
+
+## Real data: Victorian road crashes
+
+```powershell
+python data\fetch_vic_crashes.py                 # downloads about 65 MB, builds data\vic.duckdb
+python data\profile_db.py --db data\vic.duckdb   # columns, nulls and the values they take
+localanalyst tables --db data\vic.duckdb --dictionary data\dictionary_vic.yaml
+localanalyst ask "How many fatal accidents were there in 2019?" --db data\vic.duckdb --dictionary data\dictionary_vic.yaml
+```
+
+Data: Victoria road crash data, Department of Transport and Planning, Victoria, licensed CC BY 4.0.
+The raw CSV files go in `data\raw\` and the database in `data\vic.duckdb`; git ignores both.
 
 ## Evaluate
 
@@ -118,3 +138,61 @@ localanalyst report eval\results\<model>-dev.jsonl
 ```
 
 See `eval/README.md` for how runs are scored and compared.
+
+## Results
+
+Measured on the synthetic demo data (one table, 5,000 rows), with Ollama, temperature 0. The
+79 questions were split into 26 dev and 53 test. The prompt was tuned on dev. The test split
+was run once per model, after the code was frozen. Scores are as run; see the sign note below.
+
+| Test split (53 questions) | qwen2.5:3b | qwen2.5:7b |
+| --- | --- | --- |
+| Accuracy (95% bootstrap CI) | 83% (74-92%) | 81% (70-91%) |
+| Lookup (15) | 15 correct | 15 correct |
+| Aggregation (15) | 15 correct | 15 correct |
+| Multistep (13) | 9 correct | 7 correct |
+| Unanswerable (10) | 5 correct | 6 correct |
+| Ended `answered` but wrong ("silent wrong") | 13% | 13% |
+| Typical time per question | about 8 s | about 25 s |
+
+The two models are not distinguishable on this set (exact McNemar test, p = 1.0), and the 3B
+model is about three times faster.
+
+What failed:
+
+- **Unanswerable questions are the weak point.** Both models answered "weather", "time of day"
+  and "what caused most crashes" from the `light_condition` column, and answered "how many
+  pedestrians were killed" with the count of fatal crashes. The numbers were real query results,
+  so the grounding check could not catch it.
+- **Multistep shares.** Typical errors: putting both conditions inside one `AVG(CASE ...)`, so
+  the denominator is every row (1.08% instead of 5.5%); filtering to the numerator's condition
+  (100%); or returning a breakdown by group when asked for one total.
+- **Grounding check.** It did what it is for: it flagged answers whose numbers were invented or
+  worked out in the model's head as `unverified`. It does not check that the query answers the
+  question asked.
+
+Limits of these numbers:
+
+- The data is synthetic and has a single table. The questions were written by the author and
+  checked only against the data.
+- With 53 questions, the interval is roughly plus or minus 10 points. Small gaps are noise.
+- Dev scores are optimistic. One prompt rule, about not guessing for questions about the future,
+  echoes a dev question, and the share rule matches the style of the reference SQL.
+- Scoring bug found after the test run: `mult-13` ("how many more crashes in 2022 than 2015")
+  has the gold value -31. Both models correctly said "31 more in 2015 than in 2022", but the scorer
+  compares signs and the grounding check flagged the 31. With a sign-tolerant match the test
+  scores would be 85% (3B) and 83% (7B). The scores above are as run.
+- A model that sends the same failing query several times wastes its repairs and ends
+  `gave_up`. The agent does not detect repeated calls.
+- SmolLM3 was not evaluated: the prebuilt llama-cpp-python wheel crashed on the test machine's
+  CPU (see Troubleshooting).
+
+Reproduce:
+
+```powershell
+localanalyst evaluate --split test
+localanalyst evaluate --split test --model qwen2.5:7b
+localanalyst compare eval\results\qwen2.5_3b-test.jsonl eval\results\qwen2.5_7b-test.jsonl
+```
+
+Per-question results and earlier dev runs are in `eval/results/`.

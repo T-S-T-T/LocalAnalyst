@@ -50,3 +50,33 @@ unanswerable), `answerable`, and `reason` for unanswerable ones. Gold values are
 `gold_sql` when a run is scored, not stored.
 
 `questions.example.jsonl` is the earlier four-question sample.
+
+## Victorian road crash data
+
+`questions_vic.jsonl` holds 93 questions for the real two-table database (`accident` and
+`person`, joined on `accident_no`) built by `data/fetch_vic_crashes.py`. Rebuild the file with
+`python eval/build_questions_vic.py --db data/vic.duckdb`; it checks every reference query
+against your copy of the data. 31 questions are dev and 62 are test.
+
+| Category | n | Examples |
+| --- | --- | --- |
+| lookup | 27 | accidents in a year, fatal accidents in a year, people of one road user type |
+| aggregation | 23 | most common type, busiest day, shares, averages |
+| multistep | 28 | conditions plus ratios, comparisons, and joins between the two tables |
+| unanswerable | 15 | weather, suburb, vehicle make, alcohol, cost, a forecast |
+
+```powershell
+localanalyst evaluate --dataset vic --split dev --limit 5
+localanalyst evaluate --dataset vic --split dev
+localanalyst evaluate --dataset vic --split test      # once, with the code frozen
+```
+
+Results go to `eval/results/<model>-vic-<split>.jsonl`, so they do not overwrite the demo runs.
+
+Most columns hold numeric codes (severity 1 to 4, light condition 1 to 9), so the model depends on
+`data/dictionary_vic.yaml`, which spells out each code from the publisher's data dictionary.
+Questions that need a label (for example "most common light condition") are scored on the label,
+and string matching compares whole words.
+
+Data: Victoria road crash data, Department of Transport and Planning, Victoria, licensed
+CC BY 4.0 (https://opendata.transport.vic.gov.au/dataset/victoria-road-crash-data).

@@ -93,7 +93,14 @@ def ask(
         typer.echo(f"\n{result.reason}")
 
 
-DEFAULT_QUESTIONS = Path("eval/questions.jsonl")
+DATASETS = {
+    "demo": (Path("eval/questions.jsonl"), DEFAULT_DB, DEFAULT_DICTIONARY),
+    "vic": (
+        Path("eval/questions_vic.jsonl"),
+        Path("data/vic.duckdb"),
+        Path("data/dictionary_vic.yaml"),
+    ),
+}
 
 
 @app.command()
@@ -101,13 +108,16 @@ def evaluate(
     split: str = typer.Option(
         "dev", help="dev, test or all. Tune on dev; use test once at the end."
     ),
-    questions: Path = typer.Option(DEFAULT_QUESTIONS, help="Question file"),
+    dataset: str = typer.Option(
+        "demo", help="demo or vic: picks the questions, database and dictionary"
+    ),
+    questions: Path | None = typer.Option(None, help="Question file (default: from --dataset)"),
     out: Path | None = typer.Option(
         None, help="Results file (default: eval/results/<model>-<split>.jsonl)"
     ),
     limit: int | None = typer.Option(None, help="Only run the first N questions (quick check)"),
-    db: Path = typer.Option(DEFAULT_DB, help="DuckDB file"),
-    dictionary: Path = typer.Option(DEFAULT_DICTIONARY, help="Data dictionary YAML"),
+    db: Path | None = typer.Option(None, help="DuckDB file (default: from --dataset)"),
+    dictionary: Path | None = typer.Option(None, help="Data dictionary (default: from --dataset)"),
     model_path: Path | None = typer.Option(None, help="GGUF file (default: models/ if present)"),
     model: str = typer.Option(DEFAULT_MODEL, help="Ollama model tag (used when no GGUF is found)"),
     n_ctx: int = typer.Option(8192),
@@ -121,13 +131,18 @@ def evaluate(
 
     if split not in ("dev", "test", "all"):
         raise typer.BadParameter("split must be dev, test or all")
+    if dataset not in DATASETS:
+        raise typer.BadParameter(f"dataset must be one of {', '.join(DATASETS)}")
+    default_q, default_db, default_dict = DATASETS[dataset]
+    questions, db, dictionary = questions or default_q, db or default_db, dictionary or default_dict
     rows = load_questions(questions, split)
     if limit:
         rows = rows[:limit]
     chat, label = build_chat(model_path, model, n_ctx, gpu_layers, threads, chat_format)
     if out is None:
         safe = "".join(c if c.isalnum() or c in "._-" else "_" for c in label)
-        out = Path("eval/results") / f"{safe}-{split}.jsonl"
+        tag = "" if dataset == "demo" else f"{dataset}-"
+        out = Path("eval/results") / f"{safe}-{tag}{split}.jsonl"
     typer.echo(f"model: {label}  questions: {len(rows)} ({split})  results: {out}")
 
     def progress(rec: dict, i: int, total: int) -> None:
@@ -138,6 +153,32 @@ def evaluate(
         rows, Db(db, dictionary), chat, label, out, trace=Trace(trace), on_record=progress
     )
     typer.echo("\n" + format_report(summarize(records), f"{label} on {split}"))
+
+
+@app.command()
+def rescore(
+    results: Path = typer.Argument(..., help="A results .jsonl file"),
+    dataset: str = typer.Option("demo", help="demo or vic"),
+    out: Path | None = typer.Option(
+        None, help="Where to write (default: <results>.rescored.jsonl)"
+    ),
+) -> None:
+    """Score stored results again with the current scorer and questions. No model is run."""
+    import json
+
+    from .evaluation import format_report, load_questions, load_results, summarize
+    from .evaluation import rescore as rescore_records
+
+    if dataset not in DATASETS:
+        raise typer.BadParameter(f"dataset must be one of {', '.join(DATASETS)}")
+    question_file, db_file, dictionary_file = DATASETS[dataset]
+    old = load_results(results)
+    new = rescore_records(old, load_questions(question_file), Db(db_file, dictionary_file))
+    changed = [n["id"] for o, n in zip(old, new, strict=True) if o["correct"] != n["correct"]]
+    out = out or results.with_suffix(".rescored.jsonl")
+    out.write_text("".join(json.dumps(r, default=str) + "\n" for r in new), encoding="utf-8")
+    typer.echo(f"changed: {changed or 'none'}  written to {out}")
+    typer.echo(format_report(summarize(new), str(out)))
 
 
 @app.command()

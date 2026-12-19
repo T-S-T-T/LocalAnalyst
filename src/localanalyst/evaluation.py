@@ -12,6 +12,7 @@ gold values. It does not depend on how the model worded the answer.
 import json
 import math
 import random
+import re
 import statistics
 from collections.abc import Callable, Iterable
 from decimal import Decimal
@@ -24,6 +25,12 @@ from .trace import Trace
 from .validator import check_sql
 
 ANSWERED = ("answered", "unverified")
+WORD = re.compile(r"[a-z0-9]+")
+
+
+def _words(text: str) -> set[str]:
+    """Lower-case whole words, with a plain plural 's' removed ("drivers" matches "driver")."""
+    return {w[:-1] if len(w) > 3 and w.endswith("s") else w for w in WORD.findall(text.lower())}
 
 
 def load_questions(path: str | Path, split: str = "all") -> list[dict]:
@@ -60,14 +67,14 @@ def answer_matches(answer: str, gold: list) -> bool:
     if not gold:
         return False
     tokens = NUM.findall(answer)
-    text = answer.lower()
+    words = _words(answer)
     for g in gold:
         if isinstance(g, bool) or g is None:
             return False
         if isinstance(g, int | float):
             if not any(_number_ok(float(g), t) for t in tokens):
                 return False
-        elif str(g).lower() not in text:
+        elif not _words(str(g)) <= words:
             return False
     return True
 
@@ -108,9 +115,12 @@ def score_record(question: dict, result, db: Db) -> dict:
     }
     if question["answerable"]:
         gold = gold_cells(db, question["gold_sql"])
+        accepted = [gold]
+        if question.get("alt_sql"):  # for example the raw code 'D' as well as its label 'Driver'
+            accepted.append(gold_cells(db, question["alt_sql"]))
         rec["gold"] = gold
-        rec["matched"] = answer_matches(result.answer, gold)
-        rec["exec_match"] = execution_matches(db, result.executed, gold)
+        rec["matched"] = any(answer_matches(result.answer, g) for g in accepted)
+        rec["exec_match"] = any(execution_matches(db, result.executed, g) for g in accepted)
         rec["correct"] = rec["matched"] and result.status in ANSWERED
     else:
         rec["gold"] = None
@@ -119,6 +129,30 @@ def score_record(question: dict, result, db: Db) -> dict:
     # A confident wrong answer is the costly failure: the user is told nothing is wrong.
     rec["silent_wrong"] = result.status == "answered" and not rec["correct"]
     return rec
+
+
+def rescore(records: list[dict], questions: list[dict], db: Db) -> list[dict]:
+    """Score stored results again with the current questions and scorer. No model is run."""
+    from types import SimpleNamespace
+
+    by_id = {q["id"]: q for q in questions}
+    out = []
+    for r in records:
+        if r["id"] not in by_id:
+            continue
+        stored = SimpleNamespace(
+            status=r["status"],
+            answer=r["answer"] if r["status"] in ANSWERED else "",
+            reason="" if r["status"] in ANSWERED else r["answer"],
+            sql=r["sql"],
+            executed=r["executed"],
+            steps=r["steps"],
+            repairs=r["repairs"],
+            seconds=r["seconds"],
+            ungrounded=r["ungrounded"],
+        )
+        out.append(score_record(by_id[r["id"]], stored, db))
+    return out
 
 
 def run_eval(

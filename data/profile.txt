@@ -1,0 +1,41 @@
+
+=== accident: 203,100 rows ===
+accident_no [VARCHAR] 0% null, 203,100 distinct, e.g. 'T20190006128', 'T20220002411', 'T20140005250'
+accident_date [DATE] 0% null, 5,201 distinct, range 2012-01-01 to 2026-04-29
+accident_time [TIME] 0% null, 1,440 distinct, range 00:00:00 to 23:59:00
+accident_type [BIGINT] 0% null, 9 distinct: 1 (132,458); 4 (30,283); 2 (16,701); 6 (9,396); 8 (8,315); 3 (2,248); 5 (2,145); 7 (1,326); 9 (228)
+accident_type_desc [VARCHAR] 0% null, 9 distinct: 'Collision with vehicle' (132,458); 'Collision with a fixed object' (30,283); 'Struck Pedestrian' (16,701); 'Vehicle overturned (no collision)' (9,396); 'No collision and no object struck' (8,315); 'Struck animal' (2,248); 'collision with some other object' (2,145); 'Fall from or in moving vehicle' (1,326); 'Other accident' (228)
+day_of_week [BIGINT] 0% null, 8 distinct: 5 (31,044); 6 (30,802); 4 (30,370); 3 (29,594); 2 (28,204); 1 (25,638); 7 (22,728); 0 (4,720)
+day_week_desc [VARCHAR] 0% null, 7 distinct: 'Friday' (31,976); 'Thursday' (30,717); 'Wednesday' (30,400); 'Tuesday' (29,394); 'Saturday' (28,316); 'Monday' (27,662); 'Sunday' (24,635)
+dca_code [BIGINT] 0% null, 81 distinct, range 100 to 199
+dca_desc [VARCHAR] 0% null, 81 distinct, e.g. 'OTHER ACCIDENTS-OFF STRAIGHT NOT INCLUD, 'REAR END(VEHICLES IN SAME LANE)', 'REAR END(VEHICLES IN SAME LANE)'
+light_condition [BIGINT] 0% null, 7 distinct: 1 (136,358); 3 (31,034); 2 (16,665); 5 (10,605); 9 (5,670); 6 (2,325); 4 (443)
+node_id [BIGINT] 1% null, 144,732 distinct, range -10 to 833481
+no_of_vehicles [BIGINT] 0% null, 17 distinct: 2 (115,012); 1 (65,658); 3 (16,961); 4 (4,014); 5 (1,015); 6 (268); 7 (93); 8 (33); 9 (17); 10 (10); 0 (7); 12 (4); 11 (3); 13 (2); 14 (1); 16 (1); 21 (1)
+no_persons_killed [BIGINT] 0% null, 6 distinct: 0 (199,666); 1 (3,225); 2 (177); 3 (18); 4 (11); 5 (3)
+no_persons_inj_2 [BIGINT] 0% null, 13 distinct: 0 (129,340); 1 (65,548); 2 (6,479); 3 (1,214); 4 (335); 5 (119); 6 (37); 7 (16); 8 (5); 9 (2); 10 (2); 15 (2); 12 (1)
+no_persons_inj_3 [BIGINT] 0% null, 23 distinct: 1 (116,903); 0 (61,409); 2 (18,787); 3 (4,091); 4 (1,255); 5 (442); 6 (116); 7 (49); 8 (14); 9 (8); 10 (8); 11 (3); 13 (2); 14 (2); 18 (2); 23 (2); 12 (1); 15 (1); 16 (1); 25 (1); 28 (1); 39 (1); 43 (1)
+no_persons_not_inj [BIGINT] 0% null, 40 distinct, range 0 to 94
+no_persons [BIGINT] 0% null, 45 distinct, range 1 to 97
+police_attend [BIGINT] 0% null, 3 distinct: 1 (149,463); 2 (52,896); 9 (741)
+road_geometry [BIGINT] 0% null, 9 distinct: 5 (104,687); 1 (46,563); 2 (45,638); 4 (3,834); 9 (1,508); 3 (674); 6 (179); 8 (11); 7 (6)
+road_geometry_desc [VARCHAR] 0% null, 9 distinct: 'Not at intersection' (104,687); 'Cross intersection' (46,563); 'T intersection' (45,638); 'Multiple intersection' (3,834); 'Unknown' (1,508); 'Y intersection' (674); 'Dead end' (179); 'Private property' (11); 'Road closure' (6)
+severity [BIGINT] 0% null, 4 distinct: 3 (126,876); 2 (72,786); 1 (3,434); 4 (4)
+speed_zone [VARCHAR] 0% null, 13 distinct: '060' (66,104); '050' (33,402); '080' (30,823); '100' (28,583); '999' (13,479); '040' (13,144); '070' (12,713); '110' (2,106); '888' (1,377); '090' (507); '030' (436); '777' (406); '075' (20)
+rma [VARCHAR] 4% null, 6 distinct: 'Arterial Other' (72,997); 'Local Road' (69,966); 'Arterial Highway' (34,847); 'Freeway' (16,112); 'Non Arterial' (78); 'Proposed Road' (2)
+
+=== person: 474,221 rows ===
+accident_no [VARCHAR] 0% null, 203,100 distinct, e.g. 'T20120007700', 'T20160015759', 'T20220023919'
+person_id [VARCHAR] 0% null, 116 distinct, e.g. 'B', 'B', 'B'
+vehicle_id [VARCHAR] 4% null, 21 distinct: 'A' (256,348); 'B' (164,861); 'C' (25,526); 'D' (6,039); 'E' (1,587); 'F' (498); 'G' (177); 'H' (81); 'I' (40); 'J' (20); 'K' (14); 'L' (11); 'M' (6); 'N' (3); 'O' (2); 'P' (2); 'R' (2); 'Q' (1); 'S' (1); 'T' (1); 'U' (1)
+sex [VARCHAR] 0% null, 3 distinct: 'M' (266,975); 'F' (190,202); 'U' (17,010)
+age_group [VARCHAR] 0% null, 14 distinct: '30-39' (85,135); '40-49' (70,260); '50-59' (57,320); '22-25' (46,284); '18-21' (45,648); '26-29' (42,408); '70+' (32,686); '60-64' (21,547); '5-12' (16,443); '65-69' (16,242); 'Unknown' (15,471); '0-4' (9,431); '16-17' (7,957); '13-15' (7,389)
+inj_level [BIGINT] 0% null, 4 distinct: 4 (210,362); 3 (175,630); 2 (84,537); 1 (3,692)
+inj_level_desc [VARCHAR] 0% null, 4 distinct: 'Not injured' (210,362); 'Other injury' (175,630); 'Serious injury' (84,537); 'Fatality' (3,692)
+seating_position [VARCHAR] 0% null, 11 distinct: 'D' (350,403); 'LF' (55,208); 'NA' (19,025); 'LR' (15,196); 'RR' (11,294); 'OR' (8,881); 'NK' (8,819); 'CR' (3,971); 'PL' (1,062); 'CF' (356); 'PS' (3)
+helmet_belt_worn [BIGINT] 0% null, 9 distinct: 1 (255,309); 9 (131,484); 6 (37,056); 8 (26,453); 3 (11,557); 2 (7,809); 7 (2,592); 5 (1,696); 4 (264)
+road_user_type [BIGINT] 0% null, 10 distinct: 2 (299,456); 3 (95,940); 4 (29,078); 6 (20,095); 1 (19,007); 9 (7,626); 7 (1,044); 5 (1,030); 16 (485); 8 (460)
+road_user_type_desc [VARCHAR] 0% null, 8 distinct: 'Drivers' (300,500); 'Passengers' (96,400); 'Motorcyclists' (29,078); 'Bicyclists' (20,095); 'Pedestrians' (19,007); 'Not Known' (7,626); 'Pillion Passengers' (1,030); 'E-scooter Rider' (485)
+licence_state [VARCHAR] 25% null, 11 distinct: 'V' (320,601); 'Z' (22,299); 'O' (5,376); 'N' (3,292); 'Q' (1,636); 'S' (1,296); 'W' (559); 'T' (315); 'A' (261); 'D' (174); 'B' (2)
+taken_hospital [VARCHAR] 65% null, 2 distinct: 'Y' (86,348); 'N' (81,170)
+ejected_code [BIGINT] 7% null, 5 distinct: 0 (377,632); 1 (34,951); 9 (22,775); 2 (6,265); 3 (625)
