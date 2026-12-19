@@ -109,3 +109,29 @@ def test_small_databases_are_described_before_the_model_speaks(db):
     assert result.status == "abstained" and result.steps == 1 and result.repairs == 0
     first = "\n".join(m["content"] for m in seen_messages[0])
     assert "light VARCHAR" in first  # the columns were already in front of the model
+
+
+def test_a_failing_model_call_ends_the_run_instead_of_crashing(db):
+    def chat(model, messages, schema, temperature=0.0):
+        raise TimeoutError("no reply")
+
+    result = ask("x", db, "stub", chat=chat)
+    assert result.status == "gave_up" and "no reply" in result.reason
+
+
+def test_unknown_column_error_points_the_model_to_cannot_answer(db):
+    sent = []
+    replies = iter(
+        [
+            call(tool="run_sql", query="SELECT officer_id FROM crashes"),
+            call(tool="cannot_answer", reason="No officer column."),
+        ]
+    )
+
+    def chat(model, messages, schema, temperature=0.0):
+        sent.append(messages[-1]["content"])
+        return next(replies)
+
+    result = ask("Which officer attended most crashes?", db, "stub", chat=chat)
+    assert result.status == "abstained" and result.repairs == 1
+    assert "cannot_answer" in sent[1]

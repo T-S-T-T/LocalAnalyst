@@ -220,7 +220,7 @@ add(
 )
 add(
     "multistep",
-    "How many fatal crashes happened in the dark at an intersection?",
+    "How many fatal crashes happened in the dark, lit or unlit, at an intersection?",
     count("severity = 'Fatal' AND light_condition LIKE 'Dark%' AND road_geometry = 'Intersection'"),
 )
 add(

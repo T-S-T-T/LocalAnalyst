@@ -100,7 +100,11 @@ def ask(
 
     while steps < max_steps and time.monotonic() - started <= max_seconds:
         steps += 1
-        text = chat(model, messages, schema, temperature)
+        try:
+            text = chat(model, messages, schema, temperature)
+        except Exception as err:  # runtime stopped, timed out or crashed
+            trace.log(event="model_error", step=steps, error=repr(err))
+            return finish(status="gave_up", reason=f"The model call failed: {err}")
         trace.log(event="model", step=steps, output=text)
         messages.append({"role": "assistant", "content": text})
         try:
@@ -129,12 +133,13 @@ def ask(
             trace.log(event="repair", step=steps, error=str(err))
             if repairs > max_repairs:
                 break
-            messages.append(
-                {
-                    "role": "user",
-                    "content": wrap_result(f"Error: {err}\nFix the call and try again."),
-                }
-            )
+            advice = "Fix the call and try again."
+            if "Unknown column" in str(err) or "Unknown table" in str(err):
+                advice += (
+                    " If the data has no column for what the question asks, it cannot be"
+                    " answered: reply with cannot_answer instead of guessing another column."
+                )
+            messages.append({"role": "user", "content": wrap_result(f"Error: {err}\n{advice}")})
             continue
         trace.log(event="tool", step=steps, tool=call.tool, result=result)
         seen.append(result)
