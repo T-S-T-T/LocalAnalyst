@@ -16,6 +16,8 @@ from .validator import SqlRejected, check_sql
 MAX_STEPS = 8
 MAX_REPAIRS = 3
 MAX_SECONDS = 120
+NEEDS_DESCRIBE = {"run_sql", "final_answer", "cannot_answer"}
+PRELOAD_MAX_TABLES = 5  # describe every table up front when the database is this small
 
 
 @dataclass
@@ -57,6 +59,7 @@ def ask(
     max_steps: int = MAX_STEPS,
     max_repairs: int = MAX_REPAIRS,
     max_seconds: float = MAX_SECONDS,
+    preload_schema: bool = True,
 ) -> AgentResult:
     trace = trace or Trace()
     messages = [
@@ -66,7 +69,21 @@ def ask(
     schema = build_schema(list(db.catalog))
     seen: list[str] = []  # tool results, for the grounding check
     repairs, steps, started = 0, 0, time.monotonic()
+    described = False  # the model must look at a table before it may query or conclude
     trace.log(event="start", question=question, model=model, temperature=temperature)
+
+    if preload_schema and len(db.catalog) <= PRELOAD_MAX_TABLES:
+        # Small models skip the look-before-you-query step, so the agent does it for them.
+        # The exchange is written as ordinary tool calls so the model sees the usual pattern.
+        steps_taken = [({"tool": "list_tables"}, db.list_tables())]
+        for table in db.catalog:
+            steps_taken.append(({"tool": "describe_table", "table": table}, db.describe(table)))
+        for tool_call, result in steps_taken:
+            messages.append({"role": "assistant", "content": json.dumps(tool_call)})
+            messages.append({"role": "user", "content": wrap_result(result)})
+            seen.append(result)
+        described = True
+        trace.log(event="preload", tables=list(db.catalog))
 
     def finish(**kw) -> AgentResult:
         result = AgentResult(
@@ -82,6 +99,11 @@ def ask(
         messages.append({"role": "assistant", "content": text})
         try:
             call = CALL.validate_python(json.loads(text))
+            if call.tool in NEEDS_DESCRIBE and not described:
+                raise ValueError(
+                    "Call describe_table on the table first. You need its real column names "
+                    "before you can write SQL, answer, or say it cannot be answered."
+                )
             if call.tool == "cannot_answer":
                 return finish(status="abstained", reason=call.reason)
             if call.tool == "final_answer":
@@ -93,6 +115,7 @@ def ask(
                     ungrounded=bad,
                 )
             result = dispatch(call, db)
+            described = described or call.tool == "describe_table"
         except (ValueError, SqlRejected) as err:  # bad JSON, bad schema, bad SQL, DB error
             repairs += 1
             trace.log(event="repair", step=steps, error=str(err))

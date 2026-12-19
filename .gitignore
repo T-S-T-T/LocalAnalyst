@@ -185,3 +185,9 @@ cython_debug/
 data/raw/
 traces/*.jsonl
 charts/
+
+# Local model files: large, never commit (the folder itself is kept via models/.gitkeep)
+models/*
+!models/.gitkeep
+*.gguf
+*.safetensors

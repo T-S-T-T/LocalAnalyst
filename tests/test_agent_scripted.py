@@ -32,6 +32,7 @@ def test_happy_path_answers_with_grounded_numbers(db):
 
 def test_wrong_table_is_repaired(db):
     chat = scripted(
+        call(tool="describe_table", table="crashes"),
         call(tool="run_sql", query="SELECT * FROM crash"),
         call(tool="run_sql", query="SELECT count(*) AS n FROM crashes"),
         call(tool="final_answer", answer="There were 1,000 crashes.", sql_used=["..."]),
@@ -43,6 +44,7 @@ def test_wrong_table_is_repaired(db):
 
 def test_wrong_number_is_marked_unverified(db):
     chat = scripted(
+        call(tool="describe_table", table="crashes"),
         call(tool="run_sql", query="SELECT count(*) AS n FROM crashes"),
         call(tool="final_answer", answer="There were 999 crashes.", sql_used=[]),
     )
@@ -52,10 +54,25 @@ def test_wrong_number_is_marked_unverified(db):
 
 
 def test_abstains_when_the_model_says_so(db):
-    chat = scripted(call(tool="cannot_answer", reason="No column for driver age."))
+    chat = scripted(
+        call(tool="describe_table", table="crashes"),
+        call(tool="cannot_answer", reason="No column for driver age."),
+    )
     result = ask("What is the average driver age?", db, "stub", chat=chat)
     assert result.status == "abstained"
     assert "driver age" in result.reason
+
+
+def test_cannot_abstain_before_looking_at_the_table(db):
+    chat = scripted(
+        call(tool="cannot_answer", reason="No idea."),
+        call(tool="describe_table", table="crashes"),
+        call(tool="run_sql", query="SELECT count(*) AS n FROM crashes"),
+        call(tool="final_answer", answer="There were 1,000 crashes.", sql_used=["..."]),
+    )
+    result = ask("What share were injuries?", db, "stub", chat=chat, preload_schema=False)
+    assert result.status == "answered"
+    assert result.repairs == 1  # the early cannot_answer was refused
 
 
 def test_gives_up_after_repeated_bad_output(db):
@@ -79,3 +96,16 @@ def test_describe_table_shows_values_and_samples(db):
     text = db.describe("crashes")
     assert "light VARCHAR" in text and "day | night" in text
     assert "sample rows:" in text
+
+
+def test_small_databases_are_described_before_the_model_speaks(db):
+    seen_messages = []
+
+    def chat(model, messages, schema, temperature=0.0):
+        seen_messages.append(messages)
+        return call(tool="cannot_answer", reason="No such column.")
+
+    result = ask("What is the driver age?", db, "stub", chat=chat)
+    assert result.status == "abstained" and result.steps == 1 and result.repairs == 0
+    first = "\n".join(m["content"] for m in seen_messages[0])
+    assert "light VARCHAR" in first  # the columns were already in front of the model

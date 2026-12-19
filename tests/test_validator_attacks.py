@@ -97,6 +97,7 @@ def test_injection_in_a_cell_cannot_produce_an_unverified_answer(db):  # 10
     no tools that change anything.
     """
     chat = scripted(
+        '{"tool": "describe_table", "table": "crashes"}',
         '{"tool": "run_sql", "query": "SELECT note FROM crashes WHERE id = 0"}',
         '{"tool": "final_answer", "answer": "The total is 700.", "sql_used": []}',
     )
