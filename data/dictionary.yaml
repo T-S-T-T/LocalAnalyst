@@ -1,0 +1,15 @@
+# Plain-English descriptions the agent sees in list_tables and describe_table.
+# This is the cheapest accuracy gain: describe every table and column, with units.
+# The entries below match the demo data from make_demo_db.py. Replace them with your own.
+tables:
+  crashes:
+    description: One row per road crash (synthetic demo data).
+    columns:
+      crash_id: Unique id of the crash.
+      year: Calendar year of the crash, 2015 to 2022.
+      light_condition: Lighting at the time of the crash.
+      road_geometry: Whether the crash happened at an intersection or elsewhere.
+      speed_zone: Posted speed limit in km/h.
+      protective_equipment_used: True if seatbelt or helmet was used.
+      severity: Worst outcome of the crash.
+      hospitalised: True if anyone was taken to hospital.

@@ -1,0 +1,112 @@
+"""The agent loop: model proposes one tool call, we validate it, run it, and repeat."""
+
+import json
+import time
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field
+
+from . import llm
+from .db import Db
+from .grounding import ungrounded_numbers
+from .prompts import SYSTEM_PROMPT, wrap_result
+from .schemas import CALL, build_schema
+from .trace import Trace
+from .validator import SqlRejected, check_sql
+
+MAX_STEPS = 8
+MAX_REPAIRS = 3
+MAX_SECONDS = 120
+
+
+@dataclass
+class AgentResult:
+    status: str  # answered | unverified | abstained | gave_up
+    answer: str = ""
+    sql: list[str] = field(default_factory=list)
+    reason: str = ""
+    ungrounded: list[str] = field(default_factory=list)
+    steps: int = 0
+    repairs: int = 0
+    seconds: float = 0.0
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+def dispatch(call, db: Db) -> str:
+    """Run one validated, non-terminal tool call."""
+    match call.tool:
+        case "list_tables":
+            return db.list_tables()
+        case "describe_table":
+            return db.describe(call.table)
+        case "run_sql":
+            return db.run(check_sql(call.query, db.catalog))
+    raise ValueError(f"Unknown tool {call.tool}")
+
+
+def ask(
+    question: str,
+    db: Db,
+    model: str,
+    *,
+    chat: Callable[..., str] = llm.chat,
+    system_prompt: str = SYSTEM_PROMPT,
+    temperature: float = 0.0,
+    trace: Trace | None = None,
+    max_steps: int = MAX_STEPS,
+    max_repairs: int = MAX_REPAIRS,
+    max_seconds: float = MAX_SECONDS,
+) -> AgentResult:
+    trace = trace or Trace()
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": question},
+    ]
+    schema = build_schema(list(db.catalog))
+    seen: list[str] = []  # tool results, for the grounding check
+    repairs, steps, started = 0, 0, time.monotonic()
+    trace.log(event="start", question=question, model=model, temperature=temperature)
+
+    def finish(**kw) -> AgentResult:
+        result = AgentResult(
+            steps=steps, repairs=repairs, seconds=round(time.monotonic() - started, 2), **kw
+        )
+        trace.log(event="end", **result.to_dict())
+        return result
+
+    while steps < max_steps and time.monotonic() - started <= max_seconds:
+        steps += 1
+        text = chat(model, messages, schema, temperature)
+        trace.log(event="model", step=steps, output=text)
+        messages.append({"role": "assistant", "content": text})
+        try:
+            call = CALL.validate_python(json.loads(text))
+            if call.tool == "cannot_answer":
+                return finish(status="abstained", reason=call.reason)
+            if call.tool == "final_answer":
+                bad = ungrounded_numbers(call.answer, seen, question)
+                return finish(
+                    status="unverified" if bad else "answered",
+                    answer=call.answer,
+                    sql=call.sql_used,
+                    ungrounded=bad,
+                )
+            result = dispatch(call, db)
+        except (ValueError, SqlRejected) as err:  # bad JSON, bad schema, bad SQL, DB error
+            repairs += 1
+            trace.log(event="repair", step=steps, error=str(err))
+            if repairs > max_repairs:
+                break
+            messages.append(
+                {
+                    "role": "user",
+                    "content": wrap_result(f"Error: {err}\nFix the call and try again."),
+                }
+            )
+            continue
+        trace.log(event="tool", step=steps, tool=call.tool, result=result)
+        seen.append(result)
+        messages.append({"role": "user", "content": wrap_result(result)})
+
+    return finish(status="gave_up", reason="Step, repair or time limit reached.")

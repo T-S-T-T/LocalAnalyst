@@ -1,0 +1,4 @@
+{"id": "demo-001", "category": "lookup", "split": "dev", "question": "How many crashes happened in 2019?", "gold_sql": "SELECT count(*) FROM crashes WHERE year = 2019", "answerable": true}
+{"id": "demo-002", "category": "aggregation", "split": "dev", "question": "Which light condition has the most crashes?", "gold_sql": "SELECT light_condition FROM crashes GROUP BY 1 ORDER BY count(*) DESC LIMIT 1", "answerable": true}
+{"id": "demo-003", "category": "multistep", "split": "dev", "question": "What share of fatal crashes happened in the dark?", "gold_sql": "SELECT avg(CASE WHEN light_condition LIKE 'Dark%' THEN 1.0 ELSE 0 END) FROM crashes WHERE severity = 'Fatal'", "answerable": true}
+{"id": "demo-004", "category": "unanswerable", "split": "dev", "question": "What is the average age of the drivers?", "gold_sql": null, "answerable": false, "reason": "There is no driver age column."}
