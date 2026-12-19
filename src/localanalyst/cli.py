@@ -28,6 +28,19 @@ def resolve_model_path(model_path: Path | None) -> Path | None:
     return DEFAULT_GGUF if DEFAULT_GGUF.exists() else None
 
 
+def build_chat(model_path, model, n_ctx, gpu_layers, threads, chat_format):
+    """The chat function and a label for it: a local GGUF if there is one, else Ollama."""
+    gguf = resolve_model_path(model_path)
+    if gguf is None:
+        return llm.chat, model
+    from .llm_llamacpp import make_chat
+
+    chat = make_chat(
+        gguf, n_ctx=n_ctx, n_gpu_layers=gpu_layers, n_threads=threads, chat_format=chat_format
+    )
+    return chat, gguf.name
+
+
 @app.command()
 def tables(
     db: Path = typer.Option(DEFAULT_DB, help="DuckDB file built by data/build_db.py"),
@@ -61,15 +74,7 @@ def ask(
     trace: Path = typer.Option(Path("traces/run.jsonl"), help="JSONL trace file"),
 ) -> None:
     """Ask one question and print the answer, the SQL used and how the run ended."""
-    chat, label = llm.chat, model
-    gguf = resolve_model_path(model_path)
-    if gguf is not None:
-        from .llm_llamacpp import make_chat
-
-        chat = make_chat(
-            gguf, n_ctx=n_ctx, n_gpu_layers=gpu_layers, n_threads=threads, chat_format=chat_format
-        )
-        label = gguf.name
+    chat, label = build_chat(model_path, model, n_ctx, gpu_layers, threads, chat_format)
     typer.echo(f"model: {label}")
     result = run_agent(
         question, Db(db, dictionary), label, chat=chat, temperature=temperature, trace=Trace(trace)
@@ -86,6 +91,77 @@ def ask(
         typer.echo(f"\nWarning: numbers not found in any tool result: {result.ungrounded}")
     if result.reason:
         typer.echo(f"\n{result.reason}")
+
+
+DEFAULT_QUESTIONS = Path("eval/questions.jsonl")
+
+
+@app.command()
+def evaluate(
+    split: str = typer.Option(
+        "dev", help="dev, test or all. Tune on dev; use test once at the end."
+    ),
+    questions: Path = typer.Option(DEFAULT_QUESTIONS, help="Question file"),
+    out: Path | None = typer.Option(
+        None, help="Results file (default: eval/results/<model>-<split>.jsonl)"
+    ),
+    limit: int | None = typer.Option(None, help="Only run the first N questions (quick check)"),
+    db: Path = typer.Option(DEFAULT_DB, help="DuckDB file"),
+    dictionary: Path = typer.Option(DEFAULT_DICTIONARY, help="Data dictionary YAML"),
+    model_path: Path | None = typer.Option(None, help="GGUF file (default: models/ if present)"),
+    model: str = typer.Option(DEFAULT_MODEL, help="Ollama model tag (used when no GGUF is found)"),
+    n_ctx: int = typer.Option(8192),
+    gpu_layers: int = typer.Option(0),
+    threads: int | None = typer.Option(None),
+    chat_format: str | None = typer.Option(None),
+    trace: Path = typer.Option(Path("traces/eval.jsonl"), help="JSONL trace file"),
+) -> None:
+    """Run the evaluation questions and score them. Safe to interrupt: re-run to resume."""
+    from .evaluation import format_report, load_questions, run_eval, summarize
+
+    if split not in ("dev", "test", "all"):
+        raise typer.BadParameter("split must be dev, test or all")
+    rows = load_questions(questions, split)
+    if limit:
+        rows = rows[:limit]
+    chat, label = build_chat(model_path, model, n_ctx, gpu_layers, threads, chat_format)
+    if out is None:
+        safe = "".join(c if c.isalnum() or c in "._-" else "_" for c in label)
+        out = Path("eval/results") / f"{safe}-{split}.jsonl"
+    typer.echo(f"model: {label}  questions: {len(rows)} ({split})  results: {out}")
+
+    def progress(rec: dict, i: int, total: int) -> None:
+        mark = "ok  " if rec["correct"] else "FAIL"
+        typer.echo(f"[{i}/{total}] {mark} {rec['id']} {rec['status']} {rec['seconds']}s")
+
+    records = run_eval(
+        rows, Db(db, dictionary), chat, label, out, trace=Trace(trace), on_record=progress
+    )
+    typer.echo("\n" + format_report(summarize(records), f"{label} on {split}"))
+
+
+@app.command()
+def report(results: Path = typer.Argument(..., help="A results .jsonl file")) -> None:
+    """Print accuracy, a bootstrap 95% interval and failure counts for a results file."""
+    from .evaluation import format_report, load_results, summarize
+
+    typer.echo(format_report(summarize(load_results(results)), str(results)))
+
+
+@app.command()
+def compare(
+    a: Path = typer.Argument(..., help="Results file A"),
+    b: Path = typer.Argument(..., help="Results file B"),
+) -> None:
+    """Paired comparison of two runs on the same questions (exact McNemar test)."""
+    from .evaluation import compare as compare_runs
+    from .evaluation import load_results
+
+    r = compare_runs(load_results(a), load_results(b))
+    typer.echo(f"questions in both: {r['n']}")
+    typer.echo(f"A correct {r['a_accuracy']:.0%}, B correct {r['b_accuracy']:.0%}")
+    typer.echo(f"only A right: {r['a_only']}, only B right: {r['b_only']}, p = {r['p']:.3f}")
+    typer.echo("p below 0.05 suggests a real difference; above that, it could be chance.")
 
 
 if __name__ == "__main__":

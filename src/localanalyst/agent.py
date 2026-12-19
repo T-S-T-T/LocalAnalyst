@@ -27,6 +27,7 @@ class AgentResult:
     sql: list[str] = field(default_factory=list)
     reason: str = ""
     ungrounded: list[str] = field(default_factory=list)
+    executed: list[str] = field(default_factory=list)  # queries that actually ran
     steps: int = 0
     repairs: int = 0
     seconds: float = 0.0
@@ -69,6 +70,7 @@ def ask(
     schema = build_schema(list(db.catalog))
     seen: list[str] = []  # tool results, for the grounding check
     repairs, steps, started = 0, 0, time.monotonic()
+    executed: list[str] = []
     described = False  # the model must look at a table before it may query or conclude
     trace.log(event="start", question=question, model=model, temperature=temperature)
 
@@ -87,7 +89,11 @@ def ask(
 
     def finish(**kw) -> AgentResult:
         result = AgentResult(
-            steps=steps, repairs=repairs, seconds=round(time.monotonic() - started, 2), **kw
+            steps=steps,
+            repairs=repairs,
+            seconds=round(time.monotonic() - started, 2),
+            executed=list(executed),
+            **kw,
         )
         trace.log(event="end", **result.to_dict())
         return result
@@ -116,6 +122,8 @@ def ask(
                 )
             result = dispatch(call, db)
             described = described or call.tool == "describe_table"
+            if call.tool == "run_sql":
+                executed.append(call.query)
         except (ValueError, SqlRejected) as err:  # bad JSON, bad schema, bad SQL, DB error
             repairs += 1
             trace.log(event="repair", step=steps, error=str(err))

@@ -108,3 +108,13 @@ tests; none need a model.
 - Column checking is approximate: it does not resolve which table a column belongs to.
 - Ollama may reject the generated JSON schema (it uses `oneOf` and `$defs`). See
   `docs/adr/0001-runtime-and-constrained-output.md` for the fallback.
+
+## Evaluate
+
+```powershell
+localanalyst evaluate --split dev --limit 5
+localanalyst evaluate --split dev
+localanalyst report eval\results\<model>-dev.jsonl
+```
+
+See `eval/README.md` for how runs are scored and compared.
